@@ -7,7 +7,7 @@
 <style>
   :root { --g:#2e7d32; --gl:#e8f5e9; --t:#1b1b1b; --m:#666; }
   * { box-sizing: border-box; }
-  body { margin:0; font-family: system-ui, "Noto Sans Devanagari", sans-serif; color:var(--t); background:#fafafa; font-size:17px; }
+  body { margin:0; font-family: system-ui, "Noto Sans", "Nirmala UI", "Noto Sans Devanagari", "Noto Sans Ol Chiki", "Noto Sans Meetei Mayek", "Noto Nastaliq Urdu", sans-serif; color:var(--t); background:#fafafa; font-size:17px; }
   header { background:var(--g); color:#fff; padding:10px 14px; display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
   header h1 { font-size:20px; margin:0; flex:1; }
   header select, header input { font-size:15px; padding:6px; border-radius:6px; border:0; }
@@ -31,6 +31,7 @@
   .warn { background:#fff3e0; border-color:#f57c00; }
   img#preview { max-width:100%; max-height:260px; border-radius:8px; display:none; margin-top:8px; }
   table { width:100%; border-collapse:collapse; font-size:14px; } td, th { padding:6px; border-bottom:1px solid #eee; text-align:left; }
+  .tool { display:inline-block; font-size:13px; color:var(--g); background:var(--gl); border:1px dashed var(--g); border-radius:8px; padding:2px 8px; }
   .ai { background:var(--gl); border-color:var(--g); } .aitxt { white-space:pre-wrap; line-height:1.5; margin-top:6px; }
   .say { border:1px solid var(--g); background:#fff; color:var(--g); border-radius:14px; padding:2px 8px; font-size:13px; float:right; }
   nav button { font-size:13px; }
@@ -137,24 +138,30 @@ Object.assign(T.mr, {tPlan:"🌱 AI नियोजन", planHelp:"तुमच�
   gen:"✨ नियोजन तयार करा", ai:"✨ AI सल्ला", aiOff:"AI सल्ला सध्या उपलब्ध नाही - फक्त माहिती दाखवत आहे.", listen:"🔊 ऐका"});
 const $ = id => document.getElementById(id);
 // Tiny safe markdown: escape first, then **bold**, # headings and * bullets (AI models like to use these)
-const md = s => esc(s)
+const md = s => esc(String(s).replace(/\x01([^\n]*)\n?/g, "\x02$1\x03"))  // \x01 lines = AI agent steps
+  .replace(/\x02([^\x03]*)\x03/g, '<span class="tool">$1</span>\n')
   .replace(/^#{1,4}\s*(.+)$/gm, "<b>$1</b>")
   .replace(/^\s*[*-]\s+/gm, "• ")
   .replace(/\*\*(.+?)\*\*/g, "<b>$1</b>");
 // Read AI answers aloud for low-literacy users (browser text-to-speech)
 function speak(text) {
   speechSynthesis.cancel();
-  const u = new SpeechSynthesisUtterance(text); u.lang = {en:"en-IN", hi:"hi-IN", mr:"mr-IN"}[lang]; speechSynthesis.speak(u);
+  const u = new SpeechSynthesisUtterance(text); u.lang = speechCode(); speechSynthesis.speak(u);
 }
 const aiCard = text => text
   ? `<div class="card ai"><b>${T[lang].ai}</b> <button class="say">${T[lang].listen}</button><div class="aitxt">${md(text)}</div></div>`
   : `<div class="card muted">${T[lang].aiOff}</div>`;
 document.addEventListener("click", e => {
-  if (e.target.classList.contains("say")) speak(e.target.closest(".card, .msg").querySelector(".aitxt").textContent);
+  if (!e.target.classList.contains("say")) return;
+  const t = e.target.closest(".card, .msg").querySelector(".aitxt").cloneNode(true);
+  t.querySelectorAll(".tool").forEach(x => x.remove());  // don't read the agent-step badges aloud
+  speak(t.textContent);
 });
 const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-let lang = localStorage.lang || "en", chat = [];
-$("lang").value = lang; $("loc").value = localStorage.loc || "";
+let lang = "en", chat = [], LANGS = [{code:"en", name:"English", speech:"en-IN"}, {code:"hi", name:"हिन्दी", speech:"hi-IN"},
+  {code:"mr", name:"मराठी", speech:"mr-IN"}];  // full list of 23 comes from the server
+const speechCode = () => (LANGS.find(l => l.code === lang) || {}).speech || "en-IN";
+$("loc").value = localStorage.loc || "";
 $("loc").onchange = () => { localStorage.loc = $("loc").value; if (!$("wxPlace").value) $("wxPlace").value = $("loc").value; };
 $("wxPlace").value = $("loc").value;
 
@@ -166,7 +173,28 @@ function applyLang() {
   $("chips").innerHTML = t.chips.map(c => `<button>${esc(c)}</button>`).join("");
   $("chips").querySelectorAll("button").forEach(b => b.onclick = () => { $("q").value = b.textContent; send(); });
 }
-$("lang").onchange = () => { lang = localStorage.lang = $("lang").value; applyLang(); };
+// Switch language. English/Hindi/Marathi screen text is hand-written; the other 20 official
+// languages are translated by the AI once on the server and cached.
+const flat = t => Object.fromEntries(Object.entries(t).flatMap(([k, v]) =>
+  Array.isArray(v) ? v.map((x, i) => [`${k}__${i}`, x]) : [[k, v]]));
+const unflat = f => { const t = {}; for (const [k, v] of Object.entries(f)) {
+  const [a, i] = k.split("__"); if (i === undefined) t[a] = v; else (t[a] ||= [])[+i] = v; } return t; };
+async function setLang(code) {
+  if (!T[code]) {
+    $("lang").disabled = true; document.querySelector("footer").textContent = "⏳ Translating / अनुवाद...";
+    try {
+      T[code] = {...T.en, ...unflat(await api("/api/ui", {method:"POST", headers:{"Content-Type":"application/json"},
+        body: JSON.stringify({lang:code, strings:flat(T.en)})}))};
+    } catch (e) { $("lang").disabled = false; $("lang").value = lang;
+      document.querySelector("footer").textContent = "⚠️ " + e.message; return; }
+    $("lang").disabled = false;
+  }
+  lang = localStorage.lang = code; $("lang").value = code;
+  const info = LANGS.find(l => l.code === code) || {};
+  document.documentElement.lang = code; document.documentElement.dir = info.rtl ? "rtl" : "ltr";
+  applyLang();
+}
+$("lang").onchange = () => setLang($("lang").value);
 applyLang();
 
 document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
@@ -210,7 +238,7 @@ async function send() {
   try {
     pending.innerHTML = `<button class="say">${T[lang].listen}</button><div class="aitxt">${T[lang].wait}</div>`;
     const reply = await streamTo("/api/chat", {messages:chat, lang, location:$("loc").value}, pending.querySelector(".aitxt"));
-    chat.push({role:"assistant", content:reply});
+    chat.push({role:"assistant", content:reply.replace(/\x01[^\n]*\n?/g, "")});  // history without step badges
   } catch (e) { pending.textContent = "⚠️ " + e.message; chat.pop(); }
   busy($("send"), false);
 }
@@ -221,7 +249,7 @@ $("q").onkeydown = e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefau
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 if (!SR) $("mic").style.display = "none";
 $("mic").onclick = () => {
-  const r = new SR(); r.lang = {en:"en-IN", hi:"hi-IN", mr:"mr-IN"}[lang];
+  const r = new SR(); r.lang = speechCode();
   r.onresult = e => { $("q").value = e.results[0][0].transcript; send(); };
   r.start();
 };
@@ -298,6 +326,16 @@ $("pGo").onclick = async () => {
   } catch (e) { $("pOut").innerHTML = `<div class="card warn">⚠️ ${esc(e.message)}</div>`; }
   busy($("pGo"), false);
 };
+
+// Start-up: load all 23 languages into the menu, then restore the farmer's last choice
+(async () => {
+  try {
+    LANGS = await api("/api/langs");
+    $("lang").innerHTML = LANGS.map(l => `<option value="${l.code}">${esc(l.name)}</option>`).join("");
+  } catch (e) { /* server not reachable: keep the 3 built-in languages */ }
+  const want = new URLSearchParams(location.search).get("lang") || localStorage.lang;  // e.g. /?lang=ta
+  setLang(LANGS.some(l => l.code === want) ? want : "en");
+})();
 </script>
 </body>
 </html>

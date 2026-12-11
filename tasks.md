@@ -37,6 +37,20 @@
   - [x] 6.3 AI sell-now-or-wait insight
   - _Req: 4.5_
 
+- [x] 10. All official Indian languages
+  - [x] 10.1 English + 22 Eighth Schedule languages, with native names and scripts
+  - [x] 10.2 AI-translated screen text, cached and committed (`ui_cache/`)
+  - [x] 10.3 Right-to-left layout for Urdu, Kashmiri, Sindhi; speech codes per language
+  - [x] 10.4 Automatic retry when the free AI tier is busy
+  - _Req: 4.1 (extendable to other languages)_
+
+- [x] 11. AI agent with tools
+  - [x] 11.1 Tools: `get_weather_forecast`, `get_mandi_prices` (OpenAI-style function calling)
+  - [x] 11.2 Agent loop (max 3 tool rounds) with visible, language-neutral step badges
+  - [x] 11.3 Rules: tools only when live data is needed; no tools for general knowledge
+  - [x] 11.4 Tested: spray timing, irrigation, other-district weather, price without key, no-tool question
+  - _Req: 4.1, 4.4, 4.5_
+
 - [x] 7. AI season plan generator
   - [x] 7.1 Streamed plan from crop, land, soil, water and sowing month
   - _Req: 4.2_
@@ -53,4 +67,5 @@
   - [ ] 9.2 Hands-free voice conversation mode
   - [ ] 9.3 👍/👎 feedback to track the "80% resolved" metric
   - [ ] 9.4 Installable app with offline caching
-  - [ ] 9.5 Historical mandi trends; more languages
+  - [ ] 9.5 Historical mandi trends
+  - [ ] 9.6 Native-speaker review of the less widely used languages (Bodo, Santali, Manipuri, Dogri, Kashmiri…)

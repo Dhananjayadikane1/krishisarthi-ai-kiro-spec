@@ -1,15 +1,16 @@
 # KrishiSarthi AI
 
-A multilingual (English / हिंदी / मराठी) farm assistant for small farmers. It runs as a mobile-first web app. Requirements are in [requirements.md](requirements.md).
+A farm assistant for small farmers in **English and all 22 official Indian languages** (Eighth Schedule). It runs as a mobile-first web app. Requirements are in [requirements.md](requirements.md).
 
 | Feature | How it works |
 |---|---|
-| 💬 Chat and crop guidance | The open LLM answers in the farmer's language and follows safety rules for pesticide advice. Includes quick-question chips and voice input. |
+| 🤖 AI agent chat | The AI **decides by itself when to fetch live data**. "Can I spray tomorrow?" makes it check the forecast; "Onion price today?" makes it check mandi prices. It then answers from the real numbers, and each step shows as a badge (e.g. `🌦️ ✓ Nashik`). General questions are answered directly. Safety rules apply to every answer, and there are quick-question chips and voice input. |
 | 🍃 Crop Doctor | The phone compresses the photo to ≤1024px JPEG, then the vision LLM returns the problem, a confidence score, safe next steps and an "ask an expert" flag. |
 | 🌦️ Weather and irrigation | Open-Meteo 7-day forecast (free, no key). The LLM turns the forecast and the farmer's crop into a weekly plan: when to irrigate, when not to spray, and heat or cold risk. |
 | 💰 Mandi prices | Today's prices from the data.gov.in Agmarknet API. The LLM explains them, including the best market, the seasonal trend, and whether to sell now or wait. |
 | 🌱 AI season plan | The LLM writes a full plan from crop, land, soil, water and location: suitability, varieties, a stage-by-stage calendar, nutrients, irrigation, pests, cost and yield, and government schemes. |
-| 🔊 Read aloud | Every AI answer can be read aloud in English, Hindi or Marathi, for farmers who find reading hard. |
+| 🔊 Read aloud | Every AI answer can be read aloud, for farmers who find reading hard. |
+| 🌐 23 languages | Assamese, Bengali, Bodo, Dogri, Gujarati, Hindi, Kannada, Kashmiri, Konkani, Maithili, Malayalam, Manipuri, Marathi, Nepali, Odia, Punjabi, Sanskrit, Santali, Sindhi, Tamil, Telugu, Urdu, and English. The AI answers in the chosen language and script. Screen text for each language was translated by the AI once and saved in `ui_cache/`. Urdu, Kashmiri and Sindhi display right-to-left. A link like `/?lang=ta` opens the app in that language. |
 
 Privacy: there are no accounts or database, and chat history stays in the browser.
 
