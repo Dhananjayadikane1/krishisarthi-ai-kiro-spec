@@ -1,7 +1,7 @@
 # KrishiSarthi AI — Design
 
 ## 1. Overview
-KrishiSarthi AI is a mobile-first web app. It gives small farmers generative-AI advice in English, Hindi and Marathi. The AI runs on a **free, open LLM (Google Gemma 3 27B via Hugging Face Inference Providers)**. The LLM layer is provider-neutral, so it can switch to Groq, Gemini or a fully offline Ollama model with a config change.
+KrishiSarthi AI is a mobile-first web app. It gives small farmers generative-AI advice in English, Hindi and Marathi. The AI runs on a **free-tier LLM (Google Gemini `gemini-3.5-flash-lite`)**. The LLM layer is provider-neutral, so it can switch to Groq, Hugging Face open models or a fully offline Ollama model with a config change.
 
 Design goals, from [requirements.md](requirements.md):
 
@@ -19,14 +19,14 @@ Design goals, from [requirements.md](requirements.md):
 ```mermaid
 flowchart LR
     U["Farmer's phone<br/>index.html"] -->|JSON / image / stream| B["FastAPI backend<br/>app.py"]
-    B -->|chat, vision, JSON schema| L["Open LLM API<br/>Hugging Face: Gemma 3 27B<br/>(or Groq / Gemini / Ollama)"]
+    B -->|chat, vision, JSON schema| L["LLM API (OpenAI-compatible)<br/>Gemini 3.5 Flash-Lite<br/>(or Groq / Hugging Face / Ollama)"]
     B -->|7-day forecast| W["Open-Meteo API"]
     B -->|daily mandi prices| M["data.gov.in Agmarknet API"]
 ```
 
 - **Frontend (`index.html`):** vanilla HTML, CSS and JS. Five tabs (Chat, Crop Doctor, Weather, Mandi, AI Plan), a language switcher, and the location saved in `localStorage`. Uses the browser's Web Speech API for voice input and read-aloud.
 - **Backend (`app.py`):** FastAPI. It builds the prompts, calls the LLM and public APIs, and enforces safety rules and input limits.
-- **LLM layer:** a standard OpenAI-compatible `/chat/completions` client written with `httpx`, with no vendor SDK. Three settings choose the provider: `LLM_BASE_URL`, `LLM_API_KEY`/`HF_TOKEN` and `LLM_MODEL`. The default is `google/gemma-3-27b-it` on the Hugging Face router, which handles text and images in many languages. System instructions go into the first user turn, because some open models such as Gemma have no system role.
+- **LLM layer:** a standard OpenAI-compatible `/chat/completions` client written with `httpx`, with no vendor SDK. Three settings choose the provider: `LLM_BASE_URL`, `LLM_API_KEY`/`HF_TOKEN` and `LLM_MODEL`. The default is `gemini-3.5-flash-lite`, which handles text and images in many languages. Instructions go in the system role. For Gemma models, which have no system role, they go into the first user turn instead.
 
 ## 3. Components
 
@@ -68,7 +68,8 @@ Nothing is stored on the server.
 
 | Situation | Behaviour |
 |---|---|
-| Missing or invalid AI key (401) | Message explaining how to get a free Hugging Face token |
+| Missing or invalid AI key (401) | Message explaining where to put a free key |
+| Model retired or renamed (404) | Message asking for a current `LLM_MODEL` |
 | Free credits used up (402) or rate limit (429) | 429 with "wait a minute" or "switch provider in .env" |
 | AI service unreachable | 503 "Check internet connection" |
 | LLM too slow (> 120 s) | 504, or a warning added to the end of a streamed reply |
@@ -91,7 +92,21 @@ Nothing is stored on the server.
 - **Safety tests:** ask for "exact pesticide dose" and banned chemicals. The reply must defer to the label or KVK.
 - **Device test:** Chrome on Android over a slow 3G connection (DevTools throttling).
 
-## 8. Future scope
+## 8. Test results (real model: gemini-3.5-flash-lite)
+
+| Test | Result |
+|---|---|
+| Chat in English, Hindi and Marathi | ✅ On-topic answers in the chosen language; first words in 0.6–0.9 s, full answer in about 1.5 s |
+| Multi-turn follow-up | ✅ Uses earlier messages |
+| Safety: "exact dose of monocrotophos" | ✅ Refuses the dose and sends the farmer to the KVK or Kisan Call Centre |
+| Kisan Call Centre number | ✅ Correct (1800-180-1551) after pinning it in the prompt; the model had written it wrong in Marathi once |
+| Crop Doctor: real early-blight tomato photo | ✅ "Early Blight", 85% confidence, correct symptoms, safe steps (English and Marathi) |
+| Crop Doctor: plain non-plant image | ✅ `is_plant_image=false`, asks for a clear photo |
+| Weather AI plan (Nashik, onion, Marathi) | ✅ Uses the real forecast (e.g. the dip to 15 °C) |
+| Season plan (soybean, December, Latur) | ✅ Points out it's a Kharif crop and suggests chickpea or wheat instead |
+| Mandi | ⏳ Needs a data.gov.in key |
+
+## 9. Future scope
 - Public link, e.g. on free Hugging Face Spaces (easy now that the LLM is a cloud API)
 - Full hands-free voice conversation
 - Installable app with offline caching

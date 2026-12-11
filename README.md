@@ -15,15 +15,15 @@ Privacy: there are no accounts or database, and chat history stays in the browse
 
 ## AI model
 
-All AI runs on a free, open LLM, by default **Google's Gemma 3 27B through [Hugging Face Inference Providers](https://huggingface.co/docs/inference-providers)**. Gemma 3 is multilingual and can read images, so it also powers the Crop Doctor.
+All AI runs on a free-tier LLM, by default **Google Gemini (`gemini-3.5-flash-lite`)**. It's multilingual and can read images, so it also powers the Crop Doctor. In testing, the first words appeared in **under 1 second** and full answers took **about 1.5 seconds**.
 
 The app works with any OpenAI-compatible API, so you can switch provider by editing `.env`, with no code change:
 
 | Provider | Cost | Notes |
 |---|---|---|
-| **Hugging Face** (default) | Free token, small monthly credits | Open models (Gemma, Llama, Qwen) |
+| **Google Gemini** (default) | Free tier | Fast, strong in Hindi and Marathi, reads images |
 | Groq | Free tier | Very fast replies |
-| Google Gemini | Free tier | Strong in Hindi and Marathi |
+| Hugging Face | Pre-paid credits or PRO | Open models (Gemma, Llama, Qwen) |
 | Ollama | Free, offline | Runs on your own PC; slow without a GPU |
 
 The settings for each one are in [.env.example](.env.example).
@@ -31,9 +31,8 @@ The settings for each one are in [.env.example](.env.example).
 ## Run
 
 ```bash
-# 1. Get a free token: huggingface.co -> Settings -> Access Tokens
-#    (Fine-grained, tick "Make calls to Inference Providers")
-copy .env.example .env        # put the token in HF_TOKEN=
+# 1. Get a free Gemini key: https://aistudio.google.com/apikey -> Create API key
+copy .env.example .env        # paste the key after LLM_API_KEY=
 # 2. Start the app
 pip install -r requirements.txt
 uvicorn app:app --reload

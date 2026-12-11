@@ -20,10 +20,10 @@ if os.path.exists(_env):
             _k, _v = _line.strip().split("=", 1)
             os.environ.setdefault(_k.strip(), _v.split(" #")[0].strip().strip('"'))  # drop inline comments
 
-# Any OpenAI-compatible chat API works: Hugging Face (default), Groq, Google Gemini, Ollama... see .env.example
-LLM_URL = os.getenv("LLM_BASE_URL", "https://router.huggingface.co/v1").rstrip("/")
+# Any OpenAI-compatible chat API works: Google Gemini (default, free tier), Groq, Hugging Face, Ollama... see .env.example
+LLM_URL = os.getenv("LLM_BASE_URL", "https://generativelanguage.googleapis.com/v1beta/openai").rstrip("/")
 LLM_KEY = os.getenv("LLM_API_KEY") or os.getenv("HF_TOKEN", "")
-MODEL = os.getenv("LLM_MODEL", "google/gemma-3-27b-it")  # open, multilingual, reads images
+MODEL = os.getenv("LLM_MODEL", "gemini-3.5-flash-lite")  # fast (~1-2 s), multilingual, reads images
 LANGS = {"en": "English", "hi": "Hindi (Devanagari script)", "mr": "Marathi (Devanagari script)"}
 DATA_GOV_KEY = os.getenv("DATA_GOV_API_KEY")  # free key from https://data.gov.in
 
@@ -32,7 +32,8 @@ app = FastAPI(title="KrishiSarthi AI")
 SAFETY = """Safety rules (always follow):
 - Never present a pesticide/fertilizer dose as final advice. Give typical label ranges only, say "follow the product label and confirm with your local Krishi Vigyan Kendra (KVK) or agriculture officer", and mention protective gear.
 - Never suggest banned or highly hazardous pesticides.
-- If unsure, or the problem is spreading fast, tell the farmer to contact the KVK or the Kisan Call Centre (toll-free 1800-180-1551)."""
+- If unsure, or the problem is spreading fast, tell the farmer to contact the KVK or the Kisan Call Centre.
+- The Kisan Call Centre number is exactly 1800-180-1551 (toll-free). Always write it in these English digits, exactly like this, in every language."""
 
 
 def system_prompt(lang: str) -> str:
@@ -40,13 +41,16 @@ def system_prompt(lang: str) -> str:
 Reply ONLY in {LANGS.get(lang, 'English')}. Use very simple words, short sentences and short bullet lists - many users have low literacy and read on cheap phones.
 Keep answers under 150 words unless asked for detail. Be practical and specific to Indian conditions (Kharif/Rabi/Zaid seasons, local crops, mandi system, government schemes like PM-KISAN, PMFBY, Soil Health Card).
 Help with: crop choice for the season and region, sowing calendar, best practices, pests/diseases, fertilizer, irrigation, market timing.
+Always answer the farmer's actual question directly first; do not replace it with general seasonal advice. Skip long greetings.
 {SAFETY}"""
 
 
 def _body(system: str, messages: list, images: list[str] | None, stream: bool) -> dict:
-    # System text goes into the first user turn: some open models (e.g. Gemma) have no system role
     msgs = [dict(m) for m in messages]
-    msgs[0]["content"] = f"{system}\n\n---\n\n{msgs[0]['content']}"
+    if "gemma" in MODEL.lower():  # Gemma has no system role: put instructions in the first user turn
+        msgs[0]["content"] = f"{system}\n\n---\n\n{msgs[0]['content']}"
+    else:
+        msgs.insert(0, {"role": "system", "content": system})
     if images:  # OpenAI-style multimodal content on the last user message
         msgs[-1]["content"] = [{"type": "text", "text": msgs[-1]["content"]},
                                *({"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b}"}} for b in images)]
@@ -65,9 +69,9 @@ def _post(body: dict, http: httpx.Client) -> httpx.Response:
     if r.status_code != 200:  # fail before any streaming starts, so the browser gets a proper error
         r.read(); r.close()
         raise HTTPException(*{
-            401: (500, "AI key missing or invalid. Put a free Hugging Face token in .env as HF_TOKEN "
-                       "(huggingface.co/settings/tokens)."),
-            402: (429, "Free AI credits for this month are used up. Switch provider in .env (see .env.example)."),
+            401: (500, "AI key missing or invalid. Put a free key in .env as LLM_API_KEY (see .env.example)."),
+            402: (429, "Free AI credits are used up for this provider. Switch provider in .env (see .env.example)."),
+            404: (500, f"AI model '{MODEL}' is not available. Set a current model name as LLM_MODEL in .env."),
             429: (429, "AI is busy (rate limit). Please wait a minute and try again."),
         }.get(r.status_code, (502, f"AI service error {r.status_code}: {r.text[:200]}")))
     return r
@@ -158,8 +162,8 @@ def chat(req: ChatReq):
     msgs = [m for m in req.messages if m.get("role") in ("user", "assistant") and m.get("content")][-20:]
     if not msgs or msgs[-1]["role"] != "user":
         raise HTTPException(400, "Last message must be from the user.")
-    ctx = f"(Context: today is {dt.date.today():%d %B %Y}; farmer location: {req.location or 'unknown'})\n"
-    msgs[-1] = {"role": "user", "content": ctx + msgs[-1]["content"]}
+    ctx = f"[Context - today: {dt.date.today():%d %B %Y}; farmer location: {req.location or 'unknown'}]\n"
+    msgs[-1] = {"role": "user", "content": f"{ctx}Farmer's question (answer exactly this): {msgs[-1]['content']}"}
     return stream_llm(system_prompt(req.lang), msgs)
 
 

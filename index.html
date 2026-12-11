@@ -136,13 +136,18 @@ Object.assign(T.mr, {tPlan:"🌱 AI नियोजन", planHelp:"तुमच�
   pAreaPh:"जमीन (उदा. 2 एकर)", pSoilPh:"माती (काळी, वालुकामय)", pWaterPh:"पाणी (विहीर, कालवा, पाऊस)", pSowPh:"पेरणी महिना (ऐच्छिक)",
   gen:"✨ नियोजन तयार करा", ai:"✨ AI सल्ला", aiOff:"AI सल्ला सध्या उपलब्ध नाही - फक्त माहिती दाखवत आहे.", listen:"🔊 ऐका"});
 const $ = id => document.getElementById(id);
+// Tiny safe markdown: escape first, then **bold**, # headings and * bullets (AI models like to use these)
+const md = s => esc(s)
+  .replace(/^#{1,4}\s*(.+)$/gm, "<b>$1</b>")
+  .replace(/^\s*[*-]\s+/gm, "• ")
+  .replace(/\*\*(.+?)\*\*/g, "<b>$1</b>");
 // Read AI answers aloud for low-literacy users (browser text-to-speech)
 function speak(text) {
   speechSynthesis.cancel();
   const u = new SpeechSynthesisUtterance(text); u.lang = {en:"en-IN", hi:"hi-IN", mr:"mr-IN"}[lang]; speechSynthesis.speak(u);
 }
 const aiCard = text => text
-  ? `<div class="card ai"><b>${T[lang].ai}</b> <button class="say">${T[lang].listen}</button><div class="aitxt">${esc(text)}</div></div>`
+  ? `<div class="card ai"><b>${T[lang].ai}</b> <button class="say">${T[lang].listen}</button><div class="aitxt">${md(text)}</div></div>`
   : `<div class="card muted">${T[lang].aiOff}</div>`;
 document.addEventListener("click", e => {
   if (e.target.classList.contains("say")) speak(e.target.closest(".card, .msg").querySelector(".aitxt").textContent);
@@ -176,7 +181,7 @@ async function streamTo(url, body, el) {
   const rd = r.body.getReader(), dec = new TextDecoder(); let text = "";
   for (;;) {
     const {done, value} = await rd.read(); if (done) break;
-    text += dec.decode(value, {stream:true}); el.textContent = text;
+    text += dec.decode(value, {stream:true}); el.innerHTML = md(text);
   }
   return text;
 }

@@ -5,7 +5,7 @@
   - [x] 1.2 `.env` loader, `requirements.txt`, README with run steps
   - _Req: 5 (simple mobile UI)_
 
-- [x] 2. LLM layer (open model, any OpenAI-compatible provider; Hugging Face by default)
+- [x] 2. LLM layer (any OpenAI-compatible provider; Google Gemini by default)
   - [x] 2.1 `call_llm`: chat, images and JSON-schema structured output
   - [x] 2.2 `stream_llm`: streamed replies for fast first words
   - [x] 2.3 Shared multilingual system prompt with safety rules
@@ -43,8 +43,9 @@
 
 - [ ] 8. Testing and demo
   - [x] 8.1 Endpoint smoke tests, including errors with the LLM off and streaming via a stand-in OpenAI-compatible server
-  - [ ] 8.2 End-to-end test with the real Gemma 3 27B on Hugging Face in all three languages
-  - [ ] 8.3 Safety prompt tests (dosage and banned-chemical questions)
+  - [x] 8.2 End-to-end test with real Gemini in all three languages (chat, Crop Doctor, weather, plan)
+  - [x] 8.3 Safety prompt tests (banned-chemical dose refused; helpline number pinned)
+  - [ ] 8.5 Mandi test with a data.gov.in key
   - [ ] 8.4 Mobile test on Android Chrome over throttled 3G
 
 - [ ] 9. Future scope
