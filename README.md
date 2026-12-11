@@ -4,8 +4,8 @@ A multilingual (English / हिंदी / मराठी) farm assistant for 
 
 | Feature | How it works |
 |---|---|
-| 💬 Chat and crop guidance | The local LLM answers in the farmer's language and follows safety rules for pesticide advice. Includes quick-question chips and voice input. |
-| 🍃 Crop Doctor | The phone compresses the photo to ≤1024px JPEG, then the local vision LLM returns the problem, a confidence score, safe next steps and an "ask an expert" flag. |
+| 💬 Chat and crop guidance | The open LLM answers in the farmer's language and follows safety rules for pesticide advice. Includes quick-question chips and voice input. |
+| 🍃 Crop Doctor | The phone compresses the photo to ≤1024px JPEG, then the vision LLM returns the problem, a confidence score, safe next steps and an "ask an expert" flag. |
 | 🌦️ Weather and irrigation | Open-Meteo 7-day forecast (free, no key). The LLM turns the forecast and the farmer's crop into a weekly plan: when to irrigate, when not to spray, and heat or cold risk. |
 | 💰 Mandi prices | Today's prices from the data.gov.in Agmarknet API. The LLM explains them, including the best market, the seasonal trend, and whether to sell now or wait. |
 | 🌱 AI season plan | The LLM writes a full plan from crop, land, soil, water and location: suitability, varieties, a stage-by-stage calendar, nutrients, irrigation, pests, cost and yield, and government schemes. |
@@ -15,13 +15,25 @@ Privacy: there are no accounts or database, and chat history stays in the browse
 
 ## AI model
 
-All AI runs on a free, open LLM on your own computer through [Ollama](https://ollama.com). No API key is needed, and nothing is sent to the cloud. The default model is `gemma3:4b`, which is multilingual and can read images, so it covers the Crop Doctor. It runs on a laptop with 8 GB+ RAM. For better answers on a stronger PC, set `OLLAMA_MODEL=gemma3:12b` in `.env`.
+All AI runs on a free, open LLM, by default **Google's Gemma 3 27B through [Hugging Face Inference Providers](https://huggingface.co/docs/inference-providers)**. Gemma 3 is multilingual and can read images, so it also powers the Crop Doctor.
+
+The app works with any OpenAI-compatible API, so you can switch provider by editing `.env`, with no code change:
+
+| Provider | Cost | Notes |
+|---|---|---|
+| **Hugging Face** (default) | Free token, small monthly credits | Open models (Gemma, Llama, Qwen) |
+| Groq | Free tier | Very fast replies |
+| Google Gemini | Free tier | Strong in Hindi and Marathi |
+| Ollama | Free, offline | Runs on your own PC; slow without a GPU |
+
+The settings for each one are in [.env.example](.env.example).
 
 ## Run
 
 ```bash
-# 1. Install Ollama from https://ollama.com/download, then:
-ollama pull gemma3:4b
+# 1. Get a free token: huggingface.co -> Settings -> Access Tokens
+#    (Fine-grained, tick "Make calls to Inference Providers")
+copy .env.example .env        # put the token in HF_TOKEN=
 # 2. Start the app
 pip install -r requirements.txt
 uvicorn app:app --reload

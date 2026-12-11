@@ -18,10 +18,12 @@ if os.path.exists(_env):
     for _line in open(_env, encoding="utf-8"):
         if "=" in _line and not _line.lstrip().startswith("#"):
             _k, _v = _line.strip().split("=", 1)
-            os.environ.setdefault(_k.strip(), _v.strip().strip('"'))
+            os.environ.setdefault(_k.strip(), _v.split(" #")[0].strip().strip('"'))  # drop inline comments
 
-OLLAMA_URL = os.getenv("OLLAMA_URL", "http://localhost:11434")
-MODEL = os.getenv("OLLAMA_MODEL", "gemma3:4b")  # open multilingual + vision model; try gemma3:12b on a stronger PC
+# Any OpenAI-compatible chat API works: Hugging Face (default), Groq, Google Gemini, Ollama... see .env.example
+LLM_URL = os.getenv("LLM_BASE_URL", "https://router.huggingface.co/v1").rstrip("/")
+LLM_KEY = os.getenv("LLM_API_KEY") or os.getenv("HF_TOKEN", "")
+MODEL = os.getenv("LLM_MODEL", "google/gemma-3-27b-it")  # open, multilingual, reads images
 LANGS = {"en": "English", "hi": "Hindi (Devanagari script)", "mr": "Marathi (Devanagari script)"}
 DATA_GOV_KEY = os.getenv("DATA_GOV_API_KEY")  # free key from https://data.gov.in
 
@@ -41,59 +43,69 @@ Help with: crop choice for the season and region, sowing calendar, best practice
 {SAFETY}"""
 
 
-def call_llm(system: str, messages: list, schema: dict | None = None, images: list[str] | None = None) -> str:
-    """Chat with the local LLM through Ollama's REST API (free, offline, no API key)."""
-    msgs = [{"role": "system", "content": system}, *messages]
-    if images:  # base64 images go on the last user message
-        msgs[-1] = {**msgs[-1], "images": images}
-    body = {"model": MODEL, "messages": msgs, "stream": False,
-            "options": {"temperature": 0.3, "num_ctx": 4096}}
-    if schema:
-        body["format"] = schema  # Ollama structured output: reply is forced to match this JSON schema
+def _body(system: str, messages: list, images: list[str] | None, stream: bool) -> dict:
+    # System text goes into the first user turn: some open models (e.g. Gemma) have no system role
+    msgs = [dict(m) for m in messages]
+    msgs[0]["content"] = f"{system}\n\n---\n\n{msgs[0]['content']}"
+    if images:  # OpenAI-style multimodal content on the last user message
+        msgs[-1]["content"] = [{"type": "text", "text": msgs[-1]["content"]},
+                               *({"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b}"}} for b in images)]
+    return {"model": MODEL, "messages": msgs, "stream": stream, "temperature": 0.3, "max_tokens": 1500}
+
+
+def _post(body: dict, http: httpx.Client) -> httpx.Response:
+    headers = {"Authorization": f"Bearer {LLM_KEY}"} if LLM_KEY else {}
     try:
-        r = httpx.post(f"{OLLAMA_URL}/api/chat", json=body, timeout=300)
+        r = http.send(http.build_request("POST", f"{LLM_URL}/chat/completions", json=body, headers=headers),
+                      stream=body["stream"])
     except httpx.ConnectError:
-        raise HTTPException(503, NOT_RUNNING)
+        raise HTTPException(503, f"Cannot reach the AI service at {LLM_URL}. Check internet connection.")
     except httpx.TimeoutException:
-        raise HTTPException(504, "Local AI took too long. Try a shorter question.")
-    _check(r)
-    return r.json()["message"]["content"]
+        raise HTTPException(504, "AI took too long. Try a shorter question.")
+    if r.status_code != 200:  # fail before any streaming starts, so the browser gets a proper error
+        r.read(); r.close()
+        raise HTTPException(*{
+            401: (500, "AI key missing or invalid. Put a free Hugging Face token in .env as HF_TOKEN "
+                       "(huggingface.co/settings/tokens)."),
+            402: (429, "Free AI credits for this month are used up. Switch provider in .env (see .env.example)."),
+            429: (429, "AI is busy (rate limit). Please wait a minute and try again."),
+        }.get(r.status_code, (502, f"AI service error {r.status_code}: {r.text[:200]}")))
+    return r
 
 
-NOT_RUNNING = "Local AI is not running. Start the Ollama app (or run: ollama serve)."
-
-
-def _check(r: httpx.Response):
-    if r.status_code == 404:
-        raise HTTPException(503, f"AI model not downloaded yet. Run: ollama pull {MODEL}")
-    if r.status_code != 200:
-        raise HTTPException(502, f"Local AI error: {r.text[:200]}")
+def call_llm(system: str, messages: list, schema: dict | None = None, images: list[str] | None = None) -> str:
+    """One-shot reply. With `schema`, asks for JSON matching it and returns the JSON text."""
+    if schema:
+        system += ("\n\nReply with ONLY a JSON object (no markdown fences, no extra text) with these fields:\n"
+                   + json.dumps(schema["properties"], ensure_ascii=False))
+    with httpx.Client(timeout=httpx.Timeout(15, read=120)) as http:
+        text = _post(_body(system, messages, images, False), http).json()["choices"][0]["message"]["content"] or ""
+    if schema:  # open models sometimes wrap JSON in prose or ``` fences: take the outermost object
+        text = text[text.find("{"): text.rfind("}") + 1]
+    return text
 
 
 def stream_llm(system: str, messages: list) -> StreamingResponse:
-    """Stream the reply word by word, so farmers see text within seconds even on a slow CPU."""
-    body = {"model": MODEL, "messages": [{"role": "system", "content": system}, *messages], "stream": True,
-            "options": {"temperature": 0.3, "num_ctx": 4096}}
-    http = httpx.Client(timeout=httpx.Timeout(10, read=300))
+    """Stream the reply word by word (server-sent events), so farmers see text within seconds."""
+    http = httpx.Client(timeout=httpx.Timeout(15, read=120))
     try:
-        r = http.send(http.build_request("POST", f"{OLLAMA_URL}/api/chat", json=body), stream=True)
-    except httpx.ConnectError:
+        r = _post(_body(system, messages, None, True), http)
+    except HTTPException:
         http.close()
-        raise HTTPException(503, NOT_RUNNING)
-    if r.status_code != 200:  # fail before streaming starts, so the browser gets a proper error
-        r.read(); r.close(); http.close()
-        _check(r)
+        raise
 
     def chunks():
         try:
             for line in r.iter_lines():
-                if line:
-                    part = json.loads(line)
-                    yield part.get("message", {}).get("content", "")
-                    if part.get("done"):
-                        break
+                if not line.startswith("data:"):
+                    continue
+                data = line[5:].strip()
+                if data == "[DONE]":
+                    break
+                choices = json.loads(data).get("choices") or [{}]
+                yield choices[0].get("delta", {}).get("content") or ""
         except httpx.TimeoutException:
-            yield "\n⚠️ Local AI took too long."
+            yield "\n⚠️ AI took too long."
         finally:
             r.close(); http.close()
 
@@ -187,7 +199,21 @@ async def diagnose(image: UploadFile = File(...), crop: str = Form(""), lang: st
             "Set consult_expert=true when confidence < 70 or the problem is serious. All text fields in the "
             "farmer's language. Reply as JSON."}],
     )
-    return json.loads(text)
+    try:
+        d = json.loads(text)
+    except json.JSONDecodeError:
+        raise HTTPException(502, "AI could not read this photo. Please try again or take a clearer photo.")
+    # Fill anything the model left out, so the page never breaks
+    defaults = {"is_plant_image": True, "crop": crop, "problem": "?", "confidence": 0, "symptoms_seen": [],
+                "next_steps": [], "consult_expert": True, "warning": ""}
+    d = {**defaults, **{k: v for k, v in d.items() if k in defaults and v is not None}}
+    try:
+        d["confidence"] = max(0, min(100, int(float(str(d["confidence"]).strip("% ")))))
+    except ValueError:
+        d["confidence"] = 0
+    if d["confidence"] < 70:
+        d["consult_expert"] = True  # enforce the escalation rule in code, not only in the prompt
+    return d
 
 
 # ---------- 4.4 Weather + irrigation ----------

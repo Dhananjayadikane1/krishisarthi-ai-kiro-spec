@@ -1,7 +1,7 @@
 # KrishiSarthi AI — Design
 
 ## 1. Overview
-KrishiSarthi AI is a mobile-first web app. It gives small farmers generative-AI advice in English, Hindi and Marathi. The AI runs on a **free, open LLM (Gemma 3 via Ollama)**, so the app needs no paid API and no farmer data leaves the server.
+KrishiSarthi AI is a mobile-first web app. It gives small farmers generative-AI advice in English, Hindi and Marathi. The AI runs on a **free, open LLM (Google Gemma 3 27B via Hugging Face Inference Providers)**. The LLM layer is provider-neutral, so it can switch to Groq, Gemini or a fully offline Ollama model with a config change.
 
 Design goals, from [requirements.md](requirements.md):
 
@@ -19,14 +19,14 @@ Design goals, from [requirements.md](requirements.md):
 ```mermaid
 flowchart LR
     U["Farmer's phone<br/>index.html"] -->|JSON / image / stream| B["FastAPI backend<br/>app.py"]
-    B -->|chat, vision, JSON schema| L["Ollama<br/>Gemma 3 LLM (local)"]
+    B -->|chat, vision, JSON schema| L["Open LLM API<br/>Hugging Face: Gemma 3 27B<br/>(or Groq / Gemini / Ollama)"]
     B -->|7-day forecast| W["Open-Meteo API"]
     B -->|daily mandi prices| M["data.gov.in Agmarknet API"]
 ```
 
 - **Frontend (`index.html`):** vanilla HTML, CSS and JS. Five tabs (Chat, Crop Doctor, Weather, Mandi, AI Plan), a language switcher, and the location saved in `localStorage`. Uses the browser's Web Speech API for voice input and read-aloud.
 - **Backend (`app.py`):** FastAPI. It builds the prompts, calls the LLM and public APIs, and enforces safety rules and input limits.
-- **LLM layer:** Ollama REST API (`/api/chat`). The model is set by `OLLAMA_MODEL` (default `gemma3:4b`, which handles text and images in many languages). You can swap in any Ollama model without changing code.
+- **LLM layer:** a standard OpenAI-compatible `/chat/completions` client written with `httpx`, with no vendor SDK. Three settings choose the provider: `LLM_BASE_URL`, `LLM_API_KEY`/`HF_TOKEN` and `LLM_MODEL`. The default is `google/gemma-3-27b-it` on the Hugging Face router, which handles text and images in many languages. System instructions go into the first user turn, because some open models such as Gemma have no system role.
 
 ## 3. Components
 
@@ -53,12 +53,12 @@ A single `system_prompt(lang)` is used by every AI feature:
 ### 3.3 Graceful degradation
 The AI is a layer on top of real data, not a single point of failure:
 - If the LLM fails, weather and mandi still show their data and rule-based advice, with an "AI advice unavailable" note (`ai_or_none`).
-- If Ollama is down or the model isn't downloaded, the app gives a clear message with the fix (`ollama serve` / `ollama pull …`).
+- If the AI provider is unreachable, rejects the key, is out of credits or is rate-limited, the app gives a clear message with the fix.
 
 ## 4. Data models
 
 - **Chat request:** `{messages: [{role, content}], lang: "en"|"hi"|"mr", location}`. The response is a `text/plain` stream.
-- **Diagnosis response:** the JSON schema in 3.2, enforced by Ollama's structured output (`format`).
+- **Diagnosis response:** the JSON schema in 3.2. The prompt asks for JSON. The backend then takes the JSON object out of any extra prose or code fences, fills in missing fields, keeps confidence between 0 and 100, and **sets `consult_expert` in code whenever confidence < 70**, so the safety rule doesn't depend on the model following the prompt.
 - **Weather response:** `{place, days: [{date, tmax, tmin, rain_mm, rain_chance, et0, advice}], ai_plan}`.
 - **Mandi response:** `{records: [{market, district, state, arrival_date, min_price, max_price, modal_price}], summary: {markets, lowest, highest, median, best_market}, ai_insight}`.
 
@@ -68,9 +68,11 @@ Nothing is stored on the server.
 
 | Situation | Behaviour |
 |---|---|
-| Ollama not running | 503: "Local AI is not running. Start the Ollama app." |
-| Model not downloaded | 503: "Run: ollama pull gemma3:4b" |
-| LLM too slow (> 300 s) | 504, or a warning added to the end of a streamed reply |
+| Missing or invalid AI key (401) | Message explaining how to get a free Hugging Face token |
+| Free credits used up (402) or rate limit (429) | 429 with "wait a minute" or "switch provider in .env" |
+| AI service unreachable | 503 "Check internet connection" |
+| LLM too slow (> 120 s) | 504, or a warning added to the end of a streamed reply |
+| Model returns broken JSON for a diagnosis | 502 "Please try again or take a clearer photo" |
 | Place not found | 404 with a hint to use the district or town name |
 | No mandi key or no records | 503 or 404 with a hint (key setup / spelling) |
 | Image > 5 MB | 413 |
@@ -78,19 +80,19 @@ Nothing is stored on the server.
 
 ## 6. Security and privacy
 - No login, accounts, cookies or database. Chat history lives in browser memory only.
-- The LLM runs locally, so farmer questions and photos are not sent to third-party AI services.
+- Only the question or photo goes to the AI provider, with no name, phone number or account. For fully offline use, point the app at Ollama.
 - All AI and API text is HTML-escaped before display, to prevent XSS.
 - Upload size is capped. The phone also resizes images before upload.
 
 ## 7. Testing strategy
 - **API smoke tests:** call every endpoint with the LLM on and off (weather, mandi, chat, plan, diagnose).
-- **Streaming test:** check that chunks arrive over time, not all at once. Tested with a stand-in Ollama server.
+- **Streaming test:** check that chunks arrive over time, not all at once. Tested with a stand-in OpenAI-compatible server, including deliberately messy JSON for the diagnosis.
 - **Language tests:** the same questions in English, Hindi and Marathi, checking that replies stay in the chosen language.
 - **Safety tests:** ask for "exact pesticide dose" and banned chemicals. The reply must defer to the label or KVK.
 - **Device test:** Chrome on Android over a slow 3G connection (DevTools throttling).
 
 ## 8. Future scope
-- Hosted deployment with a GPU or cloud LLM, so the app is reachable by a public link
+- Public link, e.g. on free Hugging Face Spaces (easy now that the LLM is a cloud API)
 - Full hands-free voice conversation
 - Installable app with offline caching
 - More Indian languages
