@@ -1,0 +1,36 @@
+# KrishiSarthi AI
+
+A multilingual (English / हिंदी / मराठी) farm assistant for small farmers. It runs as a mobile-first web app. Requirements are in [requirements.md](requirements.md).
+
+| Feature | How it works |
+|---|---|
+| 💬 Chat and crop guidance | The local LLM answers in the farmer's language and follows safety rules for pesticide advice. Includes quick-question chips and voice input. |
+| 🍃 Crop Doctor | The phone compresses the photo to ≤1024px JPEG, then the local vision LLM returns the problem, a confidence score, safe next steps and an "ask an expert" flag. |
+| 🌦️ Weather and irrigation | Open-Meteo 7-day forecast (free, no key). The LLM turns the forecast and the farmer's crop into a weekly plan: when to irrigate, when not to spray, and heat or cold risk. |
+| 💰 Mandi prices | Today's prices from the data.gov.in Agmarknet API. The LLM explains them, including the best market, the seasonal trend, and whether to sell now or wait. |
+| 🌱 AI season plan | The LLM writes a full plan from crop, land, soil, water and location: suitability, varieties, a stage-by-stage calendar, nutrients, irrigation, pests, cost and yield, and government schemes. |
+| 🔊 Read aloud | Every AI answer can be read aloud in English, Hindi or Marathi, for farmers who find reading hard. |
+
+Privacy: there are no accounts or database, and chat history stays in the browser.
+
+## AI model
+
+All AI runs on a free, open LLM on your own computer through [Ollama](https://ollama.com). No API key is needed, and nothing is sent to the cloud. The default model is `gemma3:4b`, which is multilingual and can read images, so it covers the Crop Doctor. It runs on a laptop with 8 GB+ RAM. For better answers on a stronger PC, set `OLLAMA_MODEL=gemma3:12b` in `.env`.
+
+## Run
+
+```bash
+# 1. Install Ollama from https://ollama.com/download, then:
+ollama pull gemma3:4b
+# 2. Start the app
+pip install -r requirements.txt
+uvicorn app:app --reload
+```
+
+Open http://localhost:8000. To test from a phone on the same Wi-Fi, run `uvicorn app:app --host 0.0.0.0` and open `http://<your-PC-IP>:8000`.
+
+## Structure
+
+- `app.py`: the FastAPI backend (`/api/chat`, `/api/diagnose`, `/api/weather`, `/api/mandi`, `/api/plan`)
+- `requirements.md`, `design.md`, `tasks.md`: the project spec (what the app must do, how it's built, and task progress)
+- `index.html`: the whole frontend, written in vanilla JS with no build step

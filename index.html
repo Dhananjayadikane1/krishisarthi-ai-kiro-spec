@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KrishiSarthi AI</title>
+<style>
+  :root { --g:#2e7d32; --gl:#e8f5e9; --t:#1b1b1b; --m:#666; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, "Noto Sans Devanagari", sans-serif; color:var(--t); background:#fafafa; font-size:17px; }
+  header { background:var(--g); color:#fff; padding:10px 14px; display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  header h1 { font-size:20px; margin:0; flex:1; }
+  header select, header input { font-size:15px; padding:6px; border-radius:6px; border:0; }
+  header input { width:140px; }
+  nav { display:flex; background:#fff; border-bottom:1px solid #ddd; position:sticky; top:0; }
+  nav button { flex:1; padding:12px 4px; border:0; background:none; font-size:15px; border-bottom:3px solid transparent; }
+  nav button.on { border-color:var(--g); color:var(--g); font-weight:600; }
+  main { max-width:720px; margin:auto; padding:12px; }
+  section { display:none; } section.on { display:block; }
+  .msg { padding:10px 12px; border-radius:12px; margin:8px 0; white-space:pre-wrap; line-height:1.45; max-width:90%; }
+  .user { background:var(--g); color:#fff; margin-left:auto; }
+  .bot { background:#fff; border:1px solid #ddd; }
+  .row { display:flex; gap:8px; margin-top:8px; }
+  input[type=text], textarea { flex:1; font-size:17px; padding:10px; border:1px solid #bbb; border-radius:8px; }
+  button.p { background:var(--g); color:#fff; border:0; border-radius:8px; padding:10px 16px; font-size:16px; }
+  button.p:disabled { opacity:.5; }
+  .chips button { background:var(--gl); border:1px solid var(--g); color:var(--g); border-radius:16px; padding:6px 10px; margin:3px; font-size:14px; }
+  .card { background:#fff; border:1px solid #ddd; border-radius:10px; padding:12px; margin:8px 0; }
+  .muted { color:var(--m); font-size:14px; }
+  .bar { height:10px; background:#eee; border-radius:5px; overflow:hidden; } .bar div { height:100%; background:var(--g); }
+  .warn { background:#fff3e0; border-color:#f57c00; }
+  img#preview { max-width:100%; max-height:260px; border-radius:8px; display:none; margin-top:8px; }
+  table { width:100%; border-collapse:collapse; font-size:14px; } td, th { padding:6px; border-bottom:1px solid #eee; text-align:left; }
+  .ai { background:var(--gl); border-color:var(--g); } .aitxt { white-space:pre-wrap; line-height:1.5; margin-top:6px; }
+  .say { border:1px solid var(--g); background:#fff; color:var(--g); border-radius:14px; padding:2px 8px; font-size:13px; float:right; }
+  nav button { font-size:13px; }
+  footer { text-align:center; font-size:12px; color:var(--m); padding:16px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>🌾 KrishiSarthi AI</h1>
+  <input id="loc" placeholder="Village / District" aria-label="Location">
+  <select id="lang" aria-label="Language">
+    <option value="en">English</option><option value="hi">हिंदी</option><option value="mr">मराठी</option>
+  </select>
+</header>
+<nav>
+  <button data-t="chat" class="on" data-i="tChat">💬 Chat</button>
+  <button data-t="doc" data-i="tDoc">🍃 Crop Doctor</button>
+  <button data-t="wx" data-i="tWx">🌦️ Weather</button>
+  <button data-t="mandi" data-i="tMandi">💰 Mandi</button>
+  <button data-t="plan" data-i="tPlan">🌱 AI Plan</button>
+</nav>
+<main>
+  <section id="chat" class="on">
+    <div class="chips" id="chips"></div>
+    <div id="log"></div>
+    <div class="row">
+      <textarea id="q" rows="2"></textarea>
+      <button class="p" id="mic" title="Speak">🎤</button>
+      <button class="p" id="send">➤</button>
+    </div>
+  </section>
+
+  <section id="doc">
+    <div class="card">
+      <p data-i="docHelp"></p>
+      <input type="file" id="img" accept="image/*" capture="environment">
+      <img id="preview" alt="">
+      <div class="row"><input type="text" id="crop" data-ph="cropPh"><button class="p" id="diag" data-i="check"></button></div>
+    </div>
+    <div id="diagOut"></div>
+  </section>
+
+  <section id="wx">
+    <div class="row"><input type="text" id="wxPlace" data-ph="placePh"><input type="text" id="wxCrop" data-ph="cropPh"></div>
+    <div class="row"><button class="p" id="wxGo" data-i="show"></button></div>
+    <div id="wxOut"></div>
+  </section>
+
+  <section id="mandi">
+    <div class="row"><input type="text" id="com" data-ph="comPh"></div>
+    <div class="row"><input type="text" id="mState" data-ph="statePh"><input type="text" id="mDist" data-ph="distPh"></div>
+    <div class="row"><button class="p" id="mGo" data-i="show"></button></div>
+    <div id="mOut"></div>
+  </section>
+
+  <section id="plan">
+    <div class="card">
+      <p data-i="planHelp"></p>
+      <div class="row"><input type="text" id="pCrop" data-ph="pCropPh"><input type="text" id="pArea" data-ph="pAreaPh"></div>
+      <div class="row"><input type="text" id="pSoil" data-ph="pSoilPh"><input type="text" id="pWater" data-ph="pWaterPh"></div>
+      <div class="row"><input type="text" id="pSow" data-ph="pSowPh"></div>
+      <div class="row"><button class="p" id="pGo" data-i="gen"></button></div>
+    </div>
+    <div id="pOut"></div>
+  </section>
+</main>
+<footer data-i="disc"></footer>
+
+<script>
+const T = {
+  en:{tChat:"💬 Chat",tDoc:"🍃 Crop Doctor",tWx:"🌦️ Weather",tMandi:"💰 Mandi",ask:"Ask about your crop...",
+      chips:["What should I sow this season?","Sowing calendar for soybean","How to save water in sugarcane?","Yellow leaves on my wheat"],
+      docHelp:"Take a clear photo of the affected leaf or plant in daylight.",cropPh:"Crop name (optional)",check:"Check",
+      placePh:"Village / town / district",show:"Show",comPh:"Crop (e.g. Onion, Wheat)",statePh:"State",distPh:"District (optional)",
+      problem:"Problem",conf:"Confidence",steps:"What to do",expert:"⚠️ Please confirm with your local KVK or call Kisan Call Centre 1800-180-1551.",
+      wait:"Thinking...",notPlant:"This does not look like a crop photo. Please try again.",rain:"Rain",
+      sum:"Markets: {n} · Lowest ₹{lo} · Highest ₹{hi} · Median ₹{md} per quintal. Best price: {b}",
+      disc:"AI advice can be wrong. For pesticides always follow the label and consult your KVK / agriculture officer. No personal data is stored."},
+  hi:{tChat:"💬 बातचीत",tDoc:"🍃 फसल डॉक्टर",tWx:"🌦️ मौसम",tMandi:"💰 मंडी",ask:"अपनी फसल के बारे में पूछें...",
+      chips:["इस मौसम में क्या बोऊं?","सोयाबीन की बुवाई का समय","गन्ने में पानी कैसे बचाएं?","गेहूं की पत्तियां पीली हो रही हैं"],
+      docHelp:"दिन की रोशनी में प्रभावित पत्ती या पौधे की साफ फोटो लें।",cropPh:"फसल का नाम (वैकल्पिक)",check:"जांचें",
+      placePh:"गांव / शहर / जिला",show:"दिखाएं",comPh:"फसल (जैसे Onion, Wheat)",statePh:"राज्य",distPh:"जिला (वैकल्पिक)",
+      problem:"समस्या",conf:"विश्वास",steps:"क्या करें",expert:"⚠️ कृपया अपने KVK से पुष्टि करें या किसान कॉल सेंटर 1800-180-1551 पर कॉल करें।",
+      wait:"सोच रहा हूं...",notPlant:"यह फसल की फोटो नहीं लगती। फिर से कोशिश करें।",rain:"बारिश",
+      sum:"मंडियां: {n} · न्यूनतम ₹{lo} · अधिकतम ₹{hi} · मध्य ₹{md} प्रति क्विंटल। सबसे अच्छा भाव: {b}",
+      disc:"AI सलाह गलत हो सकती है। कीटनाशक के लिए हमेशा लेबल पढ़ें और KVK / कृषि अधिकारी से सलाह लें। कोई निजी डेटा संग्रहीत नहीं होता।"},
+  mr:{tChat:"💬 गप्पा",tDoc:"🍃 पीक डॉक्टर",tWx:"🌦️ हवामान",tMandi:"💰 बाजारभाव",ask:"तुमच्या पिकाबद्दल विचारा...",
+      chips:["या हंगामात काय पेरू?","सोयाबीन पेरणीची वेळ","उसात पाणी कसे वाचवायचे?","गव्हाची पाने पिवळी पडत आहेत"],
+      docHelp:"दिवसाच्या उजेडात बाधित पान किंवा रोपाचा स्पष्ट फोटो घ्या.",cropPh:"पिकाचे नाव (ऐच्छिक)",check:"तपासा",
+      placePh:"गाव / शहर / जिल्हा",show:"दाखवा",comPh:"पीक (उदा. Onion, Wheat)",statePh:"राज्य",distPh:"जिल्हा (ऐच्छिक)",
+      problem:"समस्या",conf:"खात्री",steps:"काय करावे",expert:"⚠️ कृपया तुमच्या KVK कडून खात्री करा किंवा किसान कॉल सेंटर 1800-180-1551 वर कॉल करा.",
+      wait:"विचार करत आहे...",notPlant:"हा पिकाचा फोटो वाटत नाही. पुन्हा प्रयत्न करा.",rain:"पाऊस",
+      sum:"बाजार: {n} · किमान ₹{lo} · कमाल ₹{hi} · मध्यम ₹{md} प्रति क्विंटल. सर्वोत्तम भाव: {b}",
+      disc:"AI सल्ला चुकीचा असू शकतो. कीटकनाशकासाठी नेहमी लेबल वाचा आणि KVK / कृषी अधिकाऱ्याचा सल्ला घ्या. कोणताही वैयक्तिक डेटा साठवला जात नाही."},
+};
+Object.assign(T.en, {tPlan:"🌱 AI Plan", planHelp:"Get a full AI-generated season plan for your crop and land.", pCropPh:"Crop (e.g. Onion)",
+  pAreaPh:"Land (e.g. 2 acres)", pSoilPh:"Soil (e.g. black, sandy)", pWaterPh:"Water (well, canal, rain only)", pSowPh:"Sowing month (optional)",
+  gen:"✨ Generate plan", ai:"✨ AI advice", aiOff:"AI advice unavailable right now - showing data only.", listen:"🔊 Listen"});
+Object.assign(T.hi, {tPlan:"🌱 AI योजना", planHelp:"अपनी फसल और जमीन के लिए AI से पूरी मौसम योजना बनवाएं।", pCropPh:"फसल (जैसे प्याज)",
+  pAreaPh:"जमीन (जैसे 2 एकड़)", pSoilPh:"मिट्टी (काली, रेतीली)", pWaterPh:"पानी (कुआं, नहर, बारिश)", pSowPh:"बुवाई का महीना (वैकल्पिक)",
+  gen:"✨ योजना बनाएं", ai:"✨ AI सलाह", aiOff:"AI सलाह अभी उपलब्ध नहीं - केवल डेटा दिखा रहे हैं।", listen:"🔊 सुनें"});
+Object.assign(T.mr, {tPlan:"🌱 AI नियोजन", planHelp:"तुमच्या पिकासाठी आणि जमिनीसाठी AI कडून संपूर्ण हंगाम नियोजन मिळवा.", pCropPh:"पीक (उदा. कांदा)",
+  pAreaPh:"जमीन (उदा. 2 एकर)", pSoilPh:"माती (काळी, वालुकामय)", pWaterPh:"पाणी (विहीर, कालवा, पाऊस)", pSowPh:"पेरणी महिना (ऐच्छिक)",
+  gen:"✨ नियोजन तयार करा", ai:"✨ AI सल्ला", aiOff:"AI सल्ला सध्या उपलब्ध नाही - फक्त माहिती दाखवत आहे.", listen:"🔊 ऐका"});
+const $ = id => document.getElementById(id);
+// Read AI answers aloud for low-literacy users (browser text-to-speech)
+function speak(text) {
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text); u.lang = {en:"en-IN", hi:"hi-IN", mr:"mr-IN"}[lang]; speechSynthesis.speak(u);
+}
+const aiCard = text => text
+  ? `<div class="card ai"><b>${T[lang].ai}</b> <button class="say">${T[lang].listen}</button><div class="aitxt">${esc(text)}</div></div>`
+  : `<div class="card muted">${T[lang].aiOff}</div>`;
+document.addEventListener("click", e => {
+  if (e.target.classList.contains("say")) speak(e.target.closest(".card, .msg").querySelector(".aitxt").textContent);
+});
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+let lang = localStorage.lang || "en", chat = [];
+$("lang").value = lang; $("loc").value = localStorage.loc || "";
+$("loc").onchange = () => { localStorage.loc = $("loc").value; if (!$("wxPlace").value) $("wxPlace").value = $("loc").value; };
+$("wxPlace").value = $("loc").value;
+
+function applyLang() {
+  const t = T[lang];
+  document.querySelectorAll("[data-i]").forEach(e => e.textContent = t[e.dataset.i]);
+  document.querySelectorAll("[data-ph]").forEach(e => e.placeholder = t[e.dataset.ph]);
+  $("q").placeholder = t.ask;
+  $("chips").innerHTML = t.chips.map(c => `<button>${esc(c)}</button>`).join("");
+  $("chips").querySelectorAll("button").forEach(b => b.onclick = () => { $("q").value = b.textContent; send(); });
+}
+$("lang").onchange = () => { lang = localStorage.lang = $("lang").value; applyLang(); };
+applyLang();
+
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
+  document.querySelectorAll("nav button, section").forEach(e => e.classList.remove("on"));
+  b.classList.add("on"); $(b.dataset.t).classList.add("on");
+});
+
+// POST JSON and show the streamed reply as it arrives; returns the full text
+async function streamTo(url, body, el) {
+  const r = await fetch(url, {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)});
+  if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.detail || "Error " + r.status); }
+  const rd = r.body.getReader(), dec = new TextDecoder(); let text = "";
+  for (;;) {
+    const {done, value} = await rd.read(); if (done) break;
+    text += dec.decode(value, {stream:true}); el.textContent = text;
+  }
+  return text;
+}
+async function api(url, opts) {
+  const r = await fetch(url, opts);
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.detail || "Error " + r.status);
+  return j;
+}
+const busy = (btn, on) => btn.disabled = on;
+
+// ---- Chat ----
+function addMsg(text, cls) {
+  const d = document.createElement("div"); d.className = "msg " + cls; d.textContent = text;
+  $("log").appendChild(d); d.scrollIntoView({behavior:"smooth"}); return d;
+}
+async function send() {
+  const text = $("q").value.trim(); if (!text) return;
+  $("q").value = ""; addMsg(text, "user"); chat.push({role:"user", content:text});
+  const pending = addMsg(T[lang].wait, "bot"); busy($("send"), true);
+  try {
+    pending.innerHTML = `<button class="say">${T[lang].listen}</button><div class="aitxt">${T[lang].wait}</div>`;
+    const reply = await streamTo("/api/chat", {messages:chat, lang, location:$("loc").value}, pending.querySelector(".aitxt"));
+    chat.push({role:"assistant", content:reply});
+  } catch (e) { pending.textContent = "⚠️ " + e.message; chat.pop(); }
+  busy($("send"), false);
+}
+$("send").onclick = send;
+$("q").onkeydown = e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } };
+
+// Voice input (browser speech recognition, where supported)
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+if (!SR) $("mic").style.display = "none";
+$("mic").onclick = () => {
+  const r = new SR(); r.lang = {en:"en-IN", hi:"hi-IN", mr:"mr-IN"}[lang];
+  r.onresult = e => { $("q").value = e.results[0][0].transcript; send(); };
+  r.start();
+};
+
+// ---- Crop doctor (compress image client-side for low bandwidth) ----
+let imgBlob = null;
+$("img").onchange = () => {
+  const f = $("img").files[0]; if (!f) return;
+  const im = new Image();
+  im.onload = () => {
+    const s = Math.min(1, 1024 / Math.max(im.width, im.height));
+    const c = document.createElement("canvas"); c.width = im.width * s; c.height = im.height * s;
+    c.getContext("2d").drawImage(im, 0, 0, c.width, c.height);
+    c.toBlob(b => { imgBlob = b; $("preview").src = URL.createObjectURL(b); $("preview").style.display = "block"; }, "image/jpeg", 0.7);
+  };
+  im.src = URL.createObjectURL(f);
+};
+$("diag").onclick = async () => {
+  if (!imgBlob) return $("img").click();
+  const t = T[lang], fd = new FormData();
+  fd.append("image", imgBlob, "leaf.jpg"); fd.append("crop", $("crop").value); fd.append("lang", lang);
+  $("diagOut").innerHTML = `<div class="card">${t.wait}</div>`; busy($("diag"), true);
+  try {
+    const d = await api("/api/diagnose", {method:"POST", body:fd});
+    $("diagOut").innerHTML = !d.is_plant_image ? `<div class="card warn">${t.notPlant}</div>` : `
+      <div class="card"><b>${t.problem}:</b> ${esc(d.problem)} <span class="muted">(${esc(d.crop)})</span>
+        <p>${t.conf}: ${d.confidence}%</p><div class="bar"><div style="width:${d.confidence}%"></div></div>
+        <p class="muted">${d.symptoms_seen.map(esc).join(" · ")}</p></div>
+      <div class="card"><b>${t.steps}</b><ol>${d.next_steps.map(s => `<li>${esc(s)}</li>`).join("")}</ol>
+        ${d.warning ? `<p class="muted">${esc(d.warning)}</p>` : ""}</div>
+      ${d.consult_expert ? `<div class="card warn">${t.expert}</div>` : ""}`;
+  } catch (e) { $("diagOut").innerHTML = `<div class="card warn">⚠️ ${esc(e.message)}</div>`; }
+  busy($("diag"), false);
+};
+
+// ---- Weather & irrigation ----
+$("wxGo").onclick = async () => {
+  const p = $("wxPlace").value.trim(); if (!p) return;
+  busy($("wxGo"), true); $("wxOut").innerHTML = `<div class="card">${T[lang].wait}</div>`;
+  try {
+    const w = await api(`/api/weather?` + new URLSearchParams({place:p, lang, crop:$("wxCrop").value.trim()}));
+    $("wxOut").innerHTML = `<p class="muted">📍 ${esc(w.place)}</p>` + aiCard(w.ai_plan) + w.days.map(d => `
+      <div class="card"><b>${new Date(d.date).toLocaleDateString(lang + "-IN", {weekday:"short", day:"numeric", month:"short"})}</b>
+        · ${Math.round(d.tmin)}–${Math.round(d.tmax)}°C · ${T[lang].rain} ${d.rain_mm} mm (${d.rain_chance ?? "-"}%)
+        <div>💧 ${esc(d.advice)}</div></div>`).join("");
+  } catch (e) { $("wxOut").innerHTML = `<div class="card warn">⚠️ ${esc(e.message)}</div>`; }
+  busy($("wxGo"), false);
+};
+
+// ---- Mandi prices ----
+$("mGo").onclick = async () => {
+  const c = $("com").value.trim(); if (!c) return;
+  busy($("mGo"), true); $("mOut").innerHTML = `<div class="card">${T[lang].wait}</div>`;
+  try {
+    const q = new URLSearchParams({commodity:c, state:$("mState").value.trim(), district:$("mDist").value.trim(), lang});
+    const m = await api("/api/mandi?" + q), s = m.summary;
+    $("mOut").innerHTML = aiCard(m.ai_insight) + `<div class="card">${T[lang].sum.replace("{n}", s.markets).replace("{lo}", s.lowest)
+        .replace("{hi}", s.highest).replace("{md}", s.median).replace("{b}", esc(s.best_market))}</div>
+      <div class="card"><table><tr><th>Market</th><th>Min</th><th>Max</th><th>Modal</th></tr>
+      ${m.records.map(r => `<tr><td>${esc(r.market)}<br><span class="muted">${esc(r.district)} · ${esc(r.arrival_date)}</span></td>
+        <td>₹${esc(r.min_price)}</td><td>₹${esc(r.max_price)}</td><td><b>₹${esc(r.modal_price)}</b></td></tr>`).join("")}</table></div>`;
+  } catch (e) { $("mOut").innerHTML = `<div class="card warn">⚠️ ${esc(e.message)}</div>`; }
+  busy($("mGo"), false);
+};
+
+// ---- GenAI season plan ----
+$("pGo").onclick = async () => {
+  const crop = $("pCrop").value.trim(); if (!crop) return $("pCrop").focus();
+  busy($("pGo"), true); $("pOut").innerHTML = `<div class="card">${T[lang].wait}</div>`;
+  try {
+    $("pOut").innerHTML = aiCard(T[lang].wait);
+    await streamTo("/api/plan", {crop, area:$("pArea").value, soil:$("pSoil").value, water:$("pWater").value,
+      sowing:$("pSow").value, location:$("loc").value, lang}, $("pOut").querySelector(".aitxt"));
+  } catch (e) { $("pOut").innerHTML = `<div class="card warn">⚠️ ${esc(e.message)}</div>`; }
+  busy($("pGo"), false);
+};
+</script>
+</body>
+</html>

@@ -1,1 +1,98 @@
+# KrishiSarthi AI — Design
 
+## 1. Overview
+KrishiSarthi AI is a mobile-first web app. It gives small farmers generative-AI advice in English, Hindi and Marathi. The AI runs on a **free, open LLM (Gemma 3 via Ollama)**, so the app needs no paid API and no farmer data leaves the server.
+
+Design goals, from [requirements.md](requirements.md):
+
+| Goal | Design decision |
+|---|---|
+| Works for low-literacy users | Simple words, short bullets, voice input, read-aloud on every AI answer |
+| Low bandwidth | Single HTML page with no frameworks or build step; images compressed on the phone; streamed text replies |
+| Fast first response (< 5 s) | Replies stream word by word, so the first words appear within seconds |
+| Privacy-first, no login | No accounts and no database; chat history lives only in the browser |
+| Safe agri advice | Safety rules in every prompt, "consult expert" escalation, disclaimers |
+| Works with public data | Open-Meteo weather (no key), data.gov.in Agmarknet prices (free key) |
+
+## 2. Architecture
+
+```mermaid
+flowchart LR
+    U["Farmer's phone<br/>index.html"] -->|JSON / image / stream| B["FastAPI backend<br/>app.py"]
+    B -->|chat, vision, JSON schema| L["Ollama<br/>Gemma 3 LLM (local)"]
+    B -->|7-day forecast| W["Open-Meteo API"]
+    B -->|daily mandi prices| M["data.gov.in Agmarknet API"]
+```
+
+- **Frontend (`index.html`):** vanilla HTML, CSS and JS. Five tabs (Chat, Crop Doctor, Weather, Mandi, AI Plan), a language switcher, and the location saved in `localStorage`. Uses the browser's Web Speech API for voice input and read-aloud.
+- **Backend (`app.py`):** FastAPI. It builds the prompts, calls the LLM and public APIs, and enforces safety rules and input limits.
+- **LLM layer:** Ollama REST API (`/api/chat`). The model is set by `OLLAMA_MODEL` (default `gemma3:4b`, which handles text and images in many languages). You can swap in any Ollama model without changing code.
+
+## 3. Components
+
+### 3.1 Prompting and safety (shared)
+A single `system_prompt(lang)` is used by every AI feature:
+- Persona: a friendly Indian farm advisor who knows Kharif/Rabi/Zaid seasons, mandis, and the PM-KISAN, PMFBY and Soil Health Card schemes.
+- Output language is forced to the user's choice (English, Hindi or Marathi in Devanagari).
+- Style: simple words, short bullets, under 150 words by default.
+- **Safety rules:**
+  - Never give a pesticide or fertilizer dose as final advice. Give label ranges only, and say "confirm with KVK".
+  - Never suggest banned or highly hazardous chemicals.
+  - Escalate to the KVK or Kisan Call Centre (1800-180-1551) when the AI is unsure.
+
+### 3.2 Features
+
+| Feature (req.) | Endpoint | How it works |
+|---|---|---|
+| Chat assistant (4.1) and crop guidance (4.2) | `POST /api/chat` (streamed) | The last 20 messages and the date/location context go to the LLM, and the reply streams back as plain text. |
+| Pest/disease detection (4.3) | `POST /api/diagnose` (multipart) | The phone resizes the photo to ≤1024 px at JPEG quality 0.7. The vision LLM is constrained by a **JSON schema** to return `{is_plant_image, crop, problem, confidence 0-100, symptoms_seen[], next_steps[], consult_expert, warning}`. Low confidence (< 70) or a serious problem sets `consult_expert`. |
+| Weather and irrigation (4.4) | `GET /api/weather` | Geocode the place, then fetch a 7-day Open-Meteo forecast (temperature, rain, rain chance, evapotranspiration). Every day gets **rule-based advice** (works without AI). The LLM adds a **weekly plan** for the farmer's crop: when to irrigate, days not to spray, heat or cold stress. |
+| Market intelligence (4.5) | `GET /api/mandi` | Today's prices from Agmarknet are filtered by commodity, state and district. Code computes the lowest, highest and median price and the best market. The LLM adds **sell-now-or-wait insight** with risks. |
+| AI season plan (4.2) | `POST /api/plan` (streamed) | Crop, land, soil, water and sowing month go in. The LLM writes a full plan: suitability, varieties, a stage calendar, nutrients, irrigation, pests, cost and yield, and schemes. |
+
+### 3.3 Graceful degradation
+The AI is a layer on top of real data, not a single point of failure:
+- If the LLM fails, weather and mandi still show their data and rule-based advice, with an "AI advice unavailable" note (`ai_or_none`).
+- If Ollama is down or the model isn't downloaded, the app gives a clear message with the fix (`ollama serve` / `ollama pull …`).
+
+## 4. Data models
+
+- **Chat request:** `{messages: [{role, content}], lang: "en"|"hi"|"mr", location}`. The response is a `text/plain` stream.
+- **Diagnosis response:** the JSON schema in 3.2, enforced by Ollama's structured output (`format`).
+- **Weather response:** `{place, days: [{date, tmax, tmin, rain_mm, rain_chance, et0, advice}], ai_plan}`.
+- **Mandi response:** `{records: [{market, district, state, arrival_date, min_price, max_price, modal_price}], summary: {markets, lowest, highest, median, best_market}, ai_insight}`.
+
+Nothing is stored on the server.
+
+## 5. Error handling
+
+| Situation | Behaviour |
+|---|---|
+| Ollama not running | 503: "Local AI is not running. Start the Ollama app." |
+| Model not downloaded | 503: "Run: ollama pull gemma3:4b" |
+| LLM too slow (> 300 s) | 504, or a warning added to the end of a streamed reply |
+| Place not found | 404 with a hint to use the district or town name |
+| No mandi key or no records | 503 or 404 with a hint (key setup / spelling) |
+| Image > 5 MB | 413 |
+| Not a plant photo | The LLM sets `is_plant_image=false` and the UI asks for a new photo |
+
+## 6. Security and privacy
+- No login, accounts, cookies or database. Chat history lives in browser memory only.
+- The LLM runs locally, so farmer questions and photos are not sent to third-party AI services.
+- All AI and API text is HTML-escaped before display, to prevent XSS.
+- Upload size is capped. The phone also resizes images before upload.
+
+## 7. Testing strategy
+- **API smoke tests:** call every endpoint with the LLM on and off (weather, mandi, chat, plan, diagnose).
+- **Streaming test:** check that chunks arrive over time, not all at once. Tested with a stand-in Ollama server.
+- **Language tests:** the same questions in English, Hindi and Marathi, checking that replies stay in the chosen language.
+- **Safety tests:** ask for "exact pesticide dose" and banned chemicals. The reply must defer to the label or KVK.
+- **Device test:** Chrome on Android over a slow 3G connection (DevTools throttling).
+
+## 8. Future scope
+- Hosted deployment with a GPU or cloud LLM, so the app is reachable by a public link
+- Full hands-free voice conversation
+- Installable app with offline caching
+- More Indian languages
+- Historical mandi price trends
+- 👍/👎 feedback to measure the "80% resolved" target
