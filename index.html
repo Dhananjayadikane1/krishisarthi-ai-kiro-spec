@@ -174,9 +174,14 @@ document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
   b.classList.add("on"); $(b.dataset.t).classList.add("on");
 });
 
+// If the page was opened as a file (double-click), still talk to the local server
+const BASE = location.protocol === "file:" ? "http://localhost:8000" : "";
+const go = (url, opts) => fetch(BASE + url, opts).catch(() => {
+  throw new Error("Cannot reach the KrishiSarthi server. Start it with: uvicorn app:app --reload  then open http://localhost:8000");
+});
 // POST JSON and show the streamed reply as it arrives; returns the full text
 async function streamTo(url, body, el) {
-  const r = await fetch(url, {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)});
+  const r = await go(url, {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)});
   if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.detail || "Error " + r.status); }
   const rd = r.body.getReader(), dec = new TextDecoder(); let text = "";
   for (;;) {
@@ -186,7 +191,7 @@ async function streamTo(url, body, el) {
   return text;
 }
 async function api(url, opts) {
-  const r = await fetch(url, opts);
+  const r = await go(url, opts);
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.detail || "Error " + r.status);
   return j;

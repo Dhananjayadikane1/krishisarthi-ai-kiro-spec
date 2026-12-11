@@ -10,6 +10,7 @@ import os
 
 import httpx
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel
 
@@ -28,6 +29,8 @@ LANGS = {"en": "English", "hi": "Hindi (Devanagari script)", "mr": "Marathi (Dev
 DATA_GOV_KEY = os.getenv("DATA_GOV_API_KEY")  # free key from https://data.gov.in
 
 app = FastAPI(title="KrishiSarthi AI")
+# Allow the page to call the API even when index.html is opened directly as a file
+app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 
 SAFETY = """Safety rules (always follow):
 - Never present a pesticide/fertilizer dose as final advice. Give typical label ranges only, say "follow the product label and confirm with your local Krishi Vigyan Kendra (KVK) or agriculture officer", and mention protective gear.
